@@ -1,1 +1,0 @@
-# MAP-IN_Jalantakdir
