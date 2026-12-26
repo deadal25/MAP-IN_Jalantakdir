@@ -21,11 +21,17 @@ foreach ($tmpDirs as $dir) {
     }
 }
 
-// Salin database SQLite ke /tmp agar bisa dibaca & ditulis (filesystem /var/task bersifat read-only)
+// Salin database SQLite & system_settings.json ke /tmp agar bisa dibaca & ditulis (filesystem /var/task bersifat read-only)
 $sourceDb = __DIR__ . '/../database/Jalantakdir.sqlite';
 $tmpDb = '/tmp/Jalantakdir.sqlite';
 if (file_exists($sourceDb) && !file_exists($tmpDb)) {
     @copy($sourceDb, $tmpDb);
+}
+
+$sourceSettings = __DIR__ . '/../storage/app/system_settings.json';
+$tmpSettings = '/tmp/storage/app/system_settings.json';
+if (file_exists($sourceSettings) && !file_exists($tmpSettings)) {
+    @copy($sourceSettings, $tmpSettings);
 }
 
 if (!getenv('DB_DATABASE') && file_exists($tmpDb)) {

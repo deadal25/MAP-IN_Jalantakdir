@@ -4404,12 +4404,19 @@ class EmployeeController extends Controller
      */
     protected function uploadToDriveOrLocal(\Illuminate\Http\UploadedFile $file, string $subDir, string $filename): string
     {
-        $driveUrl = app(\App\Services\GoogleSheetsSyncService::class)->uploadFileToDrive($file, $filename);
+        $syncService = app(\App\Services\GoogleSheetsSyncService::class);
+        $driveUrl = $syncService->uploadFileToDrive($file, $filename);
         if (!empty($driveUrl)) {
             return $driveUrl;
         }
-        $this->safeMoveUploadedFile($file, public_path($subDir), $filename);
-        return '/' . trim($subDir, '/') . '/' . $filename;
+        $moved = $this->safeMoveUploadedFile($file, public_path($subDir), $filename);
+        if ($moved) {
+            return '/' . trim($subDir, '/') . '/' . $filename;
+        }
+        if ($syncService->lastError) {
+            session()->flash('warning', 'Upload ke Google Drive gagal: ' . $syncService->lastError);
+        }
+        return '-';
     }
 }
 

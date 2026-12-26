@@ -13,6 +13,8 @@ class GoogleSheetsSyncService
     private const DEFAULT_SPREADSHEET_ID = '1svW3yBkBjhG_pgldMlK9U5JcrjmMFSwCQeh43C7DfD8';
     private const DEFAULT_DRIVE_FOLDER_ID = '1bVpho5_fT-sv13dRk0ml8JYBpnwKFiqu';
 
+    public ?string $lastError = null;
+
     private const SHEET_HEADERS = [
         'Users' => ['ID', 'Nama', 'Email', 'Password', 'Role', 'Divisi', 'Departemen', 'Jabatan', 'Dibuat Pada'],
         'Profile' => ['No.', 'NRP', 'Nama Lengkap', 'Divisi', 'Departemen', 'Seksi', 'Jabatan', 'Pendidikan', 'Job Class', 'Grade', 'Usia', 'Masa Kerja', 'Grade Sejak', 'Jabatan Sejak', 'Foto URL'],
@@ -66,9 +68,11 @@ class GoogleSheetsSyncService
 
     public function uploadFileToDrive(UploadedFile $file, ?string $customFilename = null): ?string
     {
+        $this->lastError = null;
         $settings = $this->getSettings();
         $url = $settings['apps_script_url'] ?? '';
         if (empty($url)) {
+            $this->lastError = 'Apps Script URL belum dikonfigurasi.';
             return null;
         }
 
@@ -76,6 +80,7 @@ class GoogleSheetsSyncService
             $filename = $customFilename ?: (time() . '_' . preg_replace('/[^A-Za-z0-9_\.-]/', '_', $file->getClientOriginalName()));
             $contents = file_get_contents($file->getRealPath());
             if ($contents === false) {
+                $this->lastError = 'Gagal membaca file upload.';
                 return null;
             }
 
@@ -92,8 +97,12 @@ class GoogleSheetsSyncService
                 if (($json['status'] ?? '') === 'success' && !empty($json['url'])) {
                     return (string) $json['url'];
                 }
+                $this->lastError = $json['message'] ?? 'Respon Apps Script tidak sukses.';
+            } else {
+                $this->lastError = 'HTTP ' . $response->status() . ' dari Apps Script.';
             }
         } catch (\Throwable $e) {
+            $this->lastError = $e->getMessage();
             Log::warning('GoogleSheetsSyncService uploadFileToDrive error: ' . $e->getMessage());
         }
 
