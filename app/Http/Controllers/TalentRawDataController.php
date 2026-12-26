@@ -2297,17 +2297,36 @@ class TalentRawDataController extends Controller
 
         $validated = $request->validate([
             'db_mode' => 'required|in:sqlite,google_sheets',
-            'spreadsheet_id' => 'nullable|string|max:255',
-            'drive_folder_id' => 'nullable|string|max:255',
+            'spreadsheet_id' => 'nullable|string|max:500',
+            'drive_folder_id' => 'nullable|string|max:500',
             'apps_script_url' => 'nullable|string|max:500',
         ]);
+
+        // Ekstrak ID otomatis jika user menempelkan link lengkap Google Sheets / Drive
+        $rawSheet = trim((string) ($validated['spreadsheet_id'] ?? ''));
+        if (preg_match('/\/spreadsheets\/d\/([a-zA-Z0-9_-]+)/', $rawSheet, $m)) {
+            $rawSheet = $m[1];
+        }
+        $validated['spreadsheet_id'] = $rawSheet;
+
+        $rawDrive = trim((string) ($validated['drive_folder_id'] ?? ''));
+        if (preg_match('/\/folders\/([a-zA-Z0-9_-]+)/', $rawDrive, $m)) {
+            $rawDrive = $m[1];
+        }
+        $validated['drive_folder_id'] = $rawDrive;
+        $validated['apps_script_url'] = trim((string) ($validated['apps_script_url'] ?? ''));
+
+        $dir = storage_path('app');
+        if (!is_dir($dir)) {
+            @mkdir($dir, 0755, true);
+        }
 
         file_put_contents(
             storage_path('app/system_settings.json'),
             json_encode($validated, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)
         );
 
-        return redirect()->back()->with('success', 'Pengaturan Sistem berhasil disimpan.');
+        return redirect()->back()->with('success', 'Pengaturan Sistem berhasil disimpan dan langsung aktif.');
     }
 
     public function syncAllToGoogleSheets()

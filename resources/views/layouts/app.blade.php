@@ -168,12 +168,11 @@
         {{-- Super Admin System Settings Modal (Database & Google Drive / kode.gs) --}}
         @if(Auth::check() && Auth::user()->isSuperAdmin())
             @php
-                $sysSettingsPath = storage_path('app/system_settings.json');
-                $sysSettings = file_exists($sysSettingsPath) ? json_decode(file_get_contents($sysSettingsPath), true) : [];
+                $sysSettings = app(\App\Services\GoogleSheetsSyncService::class)->getSettings();
                 $dbMode = $sysSettings['db_mode'] ?? 'google_sheets';
-                $spreadsheetId = $sysSettings['spreadsheet_id'] ?? '1LIhp3M-al4WNrTHrVQWYcw8w6sl6Gp1ZA5BxVkueVcA';
-                $driveFolderId = $sysSettings['drive_folder_id'] ?? '1bVpho5_fT-sv13dRk0ml8JYBpnwKFiqu';
-                $appsScriptUrl = !empty($sysSettings['apps_script_url']) ? $sysSettings['apps_script_url'] : 'https://script.google.com/macros/s/AKfycbzjdC2pDZIlN5Pj5NiZ7luMk77U8mA6A5zi38jZWJKkbr02xHQbKuU5ZODUQsK21Lj0MA/exec';
+                $spreadsheetId = $sysSettings['spreadsheet_id'];
+                $driveFolderId = $sysSettings['drive_folder_id'];
+                $appsScriptUrl = $sysSettings['apps_script_url'];
             @endphp
             <div id="modal-system-settings" style="display:none; position:fixed; inset:0; background:rgba(15,23,42,0.55); z-index:3000; align-items:center; justify-content:center; padding:16px;" onclick="if(event.target===this) closeSystemSettingsModal()">
                 <div style="background:#ffffff; width:100%; max-width:680px; max-height:90vh; display:flex; flex-direction:column; border-radius:12px; box-shadow:0 20px 45px rgba(0,0,0,0.22); overflow:hidden; border:1px solid #e2e8f0;">

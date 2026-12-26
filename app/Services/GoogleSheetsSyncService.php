@@ -81,6 +81,7 @@ class GoogleSheetsSyncService
 
             $response = Http::timeout(25)->post($url, [
                 'action' => 'upload_file',
+                'drive_folder_id' => $settings['drive_folder_id'] ?? self::DEFAULT_DRIVE_FOLDER_ID,
                 'filename' => $filename,
                 'mimeType' => $file->getMimeType() ?: 'application/octet-stream',
                 'base64' => base64_encode($contents),
@@ -138,6 +139,7 @@ class GoogleSheetsSyncService
 
             $response = Http::timeout(30)->post($url, [
                 'action' => 'sync_all',
+                'spreadsheet_id' => $settings['spreadsheet_id'] ?? self::DEFAULT_SPREADSHEET_ID,
                 'sheets' => $sheetsPayload,
             ]);
 
