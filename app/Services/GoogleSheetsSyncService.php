@@ -2,21 +2,53 @@
 
 namespace App\Services;
 
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
 class GoogleSheetsSyncService
 {
     private const DEFAULT_APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbyfDaZ4SbsNqzV_iWsFqmF68ZWCYJtwKkoW2QidLyMFNPoOiL0TuV_xmNnDIj3rtCBDhQ/exec';
+    private const DEFAULT_SPREADSHEET_ID = '1svW3yBkBjhG_pgldMlK9U5JcrjmMFSwCQeh43C7DfD8';
+    private const DEFAULT_DRIVE_FOLDER_ID = '1bVpho5_fT-sv13dRk0ml8JYBpnwKFiqu';
+
+    private const SHEET_HEADERS = [
+        'Users' => ['ID', 'Nama', 'Email', 'Password', 'Role', 'Divisi', 'Departemen', 'Jabatan', 'Dibuat Pada'],
+        'Profile' => ['No.', 'NRP', 'Nama Lengkap', 'Divisi', 'Departemen', 'Seksi', 'Jabatan', 'Pendidikan', 'Job Class', 'Grade', 'Usia', 'Masa Kerja', 'Grade Sejak', 'Jabatan Sejak', 'Foto URL'],
+        'RiwayatKarir' => ['No.', 'NRP', 'Nama Lengkap', 'Divisi', 'Departemen', 'Seksi', 'Jabatan', 'Job Class', 'Grade', 'Tanggal Efektif', 'Jenis Perubahan', 'Keterangan'],
+        'Performance' => ['No.', 'NRP', 'Nama Lengkap', 'Divisi', 'Departemen', 'Seksi', 'Jabatan', '2023', '2024', '2025', '2026', 'Catatan'],
+        'Potass' => ['No.', 'NRP', 'Nama Lengkap', 'Departemen', 'Seksi', 'Jabatan', 'Tanggal / Periode Asesmen', 'Standar Jabatan', 'Assessor / Penilai', 'Vision & Bus. Sense (15%)', 'Cust. Focus (15%)', 'Interpers. Skill (10%)', 'Analysis & Judgment (10%)', 'Plan. & Drvg Act. (10%)', 'Leading & Motivating (15%)', 'Teamwork (10%)', 'Drive, Courg & Integ. (15%)', 'Skor Tertimbang', 'Skor POTASS (%)', 'Kolom HAV', 'Kategori', 'Catatan'],
+        'HAV16Box' => ['No.', 'NRP', 'Nama Lengkap', 'Divisi', 'Departemen', 'Seksi', 'Jabatan', 'Performance Terakhir', 'Potass Terakhir', 'Status Talent Pool', 'Posisi HAV 16 Box', 'Label / Kategori Box'],
+        'KekuatanUtama' => ['No.', 'NRP', 'Nama Lengkap', 'Divisi', 'Departemen', 'Seksi', 'Jabatan', 'Nama Kekuatan', 'Deskripsi Singkat', 'Sumber Validasi', 'Dokumentasi URL'],
+        'Flyingrisk' => ['No.', 'NRP', 'Nama Lengkap', 'Divisi', 'Departemen', 'Seksi', 'Jabatan', 'Careergrowthpotential', 'Jobmarketdemand', 'CompensationCompetitiveness', 'SkorTotal', 'Kategori', 'Alasan'],
+        'ProyeksiKarir' => ['No.', 'NRP', 'Nama Lengkap', 'Divisi', 'Departemen', 'Seksi', 'Jabatan', 'Area yang Diminati Karyawan', 'Jalur Karir yang Direkomendasikan', 'Kemungkinan Jabatan Berikutnya', 'Departemen Berikutnya', 'Proyeksi Puncak Karir', 'Catatan Arah Karir'],
+        'RencanaJob' => ['No.', 'NRP', 'Nama Lengkap', 'Divisi', 'Departemen', 'Seksi', 'Jabatan', 'Tahun Rencana', 'Usia (Proyeksi)', 'Job Class Rencana', 'Grade Rencana', 'Jenis Perubahan', 'Target Jabatan', 'Target Departemen', 'Keterangan'],
+        'PosisiSuksesi' => ['No.', 'NRP', 'NAMA', 'Jabatan yang Disiapkan untuk Suksesi', 'Divisi', 'Departemen', 'Seksi', 'Level Jabatan', 'Alasan Disiapkan untuk Suksesi', 'Dibutuhkan Pada', 'Status Aktif'],
+        'CalonPengganti' => ['No.', 'NRP', 'Nama Kandidat', 'Divisi', 'Departemen', 'Seksi', 'Jabatan Saat Ini', 'Kesiapan', 'Kapan Dibutuhkan', 'Peringkat Suksesor', 'Catatan', 'NRP KARYAWAN YANG MAU DIGANTI', 'NAMA'],
+        'DetailGapManajerial' => ['No.', 'NRP', 'Nama Lengkap', 'Divisi', 'Departemen', 'Seksi', 'Jabatan', 'LevelSebelumnya', 'Deskripsi Singkat(1)', 'LevelSaatIni', 'Deskripsi Singkat(2)', 'TargetLevel', 'Deskripsi Singkat(3)', 'Gap', 'Tingkat Gap', 'Harapan'],
+        'DetailGapTechnical' => ['No.', 'NRP', 'Nama Lengkap', 'Divisi', 'Departemen', 'Seksi', 'Jabatan', 'LevelSebelumnya', 'Deskripsi Singkat(1)', 'LevelSaatIni', 'Deskripsi Singkat(2)', 'TargetLevel', 'Deskripsi Singkat(3)', 'Gap', 'Tingkat Gap', 'Harapan'],
+        'RencanaPengembanganManajerial' => ['No.', 'NRP', 'Nama Lengkap', 'Divisi', 'Departemen', 'Seksi', 'Jabatan', 'Kompetensi yang Dikembangkan', 'Tujuan Spesifik (Target)', 'Metode Pengembangan', 'Aktivitas / Program', 'PIC / Pendukung', 'Mulai', 'Selesai', 'Indikator Keberhasilan', 'Progres', 'Status'],
+        'RencanaPengembanganTechnical' => ['No.', 'NRP', 'Nama Lengkap', 'Divisi', 'Departemen', 'Seksi', 'Jabatan', 'Kompetensi yang Dikembangkan', 'Tujuan Spesifik (Target)', 'Metode Pengembangan', 'Aktivitas / Program', 'PIC / Pendukung', 'Mulai', 'Selesai', 'Indikator Keberhasilan', 'Progres', 'Status'],
+        'ReviewPengembanganManajerial' => ['No.', 'NRP', 'Nama Lengkap', 'Divisi', 'Departemen', 'Seksi', 'Jabatan', 'Kompetensi Manajerial', 'Periode Review', 'Level Sebelumnya', 'Level Saat Ini', 'Level Target', 'Peningkatan', 'Status', 'Catatan Reviewer'],
+        'ReviewPengembanganTechnical' => ['No.', 'NRP', 'Nama Lengkap', 'Divisi', 'Departemen', 'Seksi', 'Jabatan', 'Kompetensi Technical', 'Periode Review', 'Level Sebelumnya', 'Level Saat Ini', 'Level Target', 'Peningkatan', 'Status', 'Catatan Reviewer'],
+        'FeedbackAtasan' => ['No.', 'NRP Karyawan yang Dikomentari', 'Nama Karyawan yang Dikomentari', 'Catatan Umpan Balik (Feedback)', 'Nama Reviewer / Atasan', 'Jabatan Reviewer', 'Tanggal Pengisian Feedback'],
+        'RekomendasiTindakLanjut' => ['No.', 'NRP', 'Nama Lengkap', 'Divisi', 'Departemen', 'Seksi', 'Jabatan', 'Daftar Rekomendasi Tindak Lanjut'],
+        'RiwayatPelatihan' => ['No.', 'NRP', 'Nama Lengkap', 'Divisi', 'Departemen', 'Seksi', 'Jabatan', 'Nama Pelatihan', 'Kategori', 'Jenis Pelatihan', 'Penyelenggara', 'TanggalMulai', 'TanggalSelesai', 'Durasi(Jam)', 'Catatan', 'Bukti Dokumentasi URL'],
+        'Sertifikasi' => ['No.', 'NRP', 'Nama Lengkap', 'Divisi', 'Departemen', 'Seksi', 'Jabatan', 'Nama Sertifikasi', 'Lembaga Penyelenggara', 'Diperoleh', 'Tanggal Berakhir', 'Bukti Sertifikat URL'],
+    ];
 
     public function getSettings(): array
     {
         $path = storage_path('app/system_settings.json');
-        $data = file_exists($path) ? json_decode(file_get_contents($path), true) : [];
+        $data = file_exists($path) ? json_decode(@file_get_contents($path), true) : [];
+        if (!is_array($data)) {
+            $data = [];
+        }
         return [
             'db_mode' => $data['db_mode'] ?? 'google_sheets',
-            'spreadsheet_id' => $data['spreadsheet_id'] ?? '1LIhp3M-al4WNrTHrVQWYcw8w6sl6Gp1ZA5BxVkueVcA',
-            'drive_folder_id' => $data['drive_folder_id'] ?? '1bVpho5_fT-sv13dRk0ml8JYBpnwKFiqu',
+            'spreadsheet_id' => $data['spreadsheet_id'] ?? self::DEFAULT_SPREADSHEET_ID,
+            'drive_folder_id' => $data['drive_folder_id'] ?? self::DEFAULT_DRIVE_FOLDER_ID,
             'apps_script_url' => !empty($data['apps_script_url']) ? $data['apps_script_url'] : self::DEFAULT_APPS_SCRIPT_URL,
         ];
     }
@@ -32,19 +64,44 @@ class GoogleSheetsSyncService
         })->afterResponse();
     }
 
-    public function syncUsersSheetAsync(): void
+    public function uploadFileToDrive(UploadedFile $file, ?string $customFilename = null): ?string
     {
         $settings = $this->getSettings();
-        if (($settings['db_mode'] ?? 'sqlite') !== 'google_sheets' || empty($settings['apps_script_url'])) {
-            return;
+        $url = $settings['apps_script_url'] ?? '';
+        if (empty($url)) {
+            return null;
         }
-        $base = base_path();
-        $cmd = 'php -r "require \'' . str_replace('\\', '\\\\', $base) . '\\\\vendor\\\\autoload.php\'; $app = require \'' . str_replace('\\', '\\\\', $base) . '\\\\bootstrap\\\\app.php\'; $app->make(Illuminate\\Contracts\\Console\\Kernel::class)->bootstrap(); app(App\\Services\\GoogleSheetsSyncService::class)->syncUsersSheet();"';
-        if (strtoupper(substr(PHP_OS, 0, 3)) === 'WIN') {
-            @pclose(@popen('start /B "" ' . $cmd, 'r'));
-        } else {
-            @exec($cmd . ' > /dev/null 2>&1 &');
+
+        try {
+            $filename = $customFilename ?: (time() . '_' . preg_replace('/[^A-Za-z0-9_\.-]/', '_', $file->getClientOriginalName()));
+            $contents = file_get_contents($file->getRealPath());
+            if ($contents === false) {
+                return null;
+            }
+
+            $response = Http::timeout(25)->post($url, [
+                'action' => 'upload_file',
+                'filename' => $filename,
+                'mimeType' => $file->getMimeType() ?: 'application/octet-stream',
+                'base64' => base64_encode($contents),
+            ]);
+
+            if ($response->successful()) {
+                $json = $response->json();
+                if (($json['status'] ?? '') === 'success' && !empty($json['url'])) {
+                    return (string) $json['url'];
+                }
+            }
+        } catch (\Throwable $e) {
+            Log::warning('GoogleSheetsSyncService uploadFileToDrive error: ' . $e->getMessage());
         }
+
+        return null;
+    }
+
+    public function syncUsersSheetAsync(): void
+    {
+        $this->syncIfEnabled();
     }
 
     public function syncUsersSheet(): void
@@ -54,24 +111,11 @@ class GoogleSheetsSyncService
             return;
         }
         try {
-            $userRows = [['ID', 'Nama', 'Email', 'Password', 'Role', 'Divisi', 'Departemen', 'Jabatan', 'Dibuat Pada']];
-            foreach (\App\Models\User::orderBy('id')->get() as $u) {
-                $userRows[] = [
-                    (string)$u->id,
-                    (string)$u->name,
-                    (string)$u->email,
-                    (string)($u->plain_password ?: '-'),
-                    (string)$u->role,
-                    (string)($u->division ?? '-'),
-                    (string)($u->department ?? '-'),
-                    (string)($u->position ?? '-'),
-                    (string)($u->created_at ? $u->created_at->format('Y-m-d H:i:s') : '-'),
-                ];
-            }
-            Http::timeout(5)->post($settings['apps_script_url'], [
+            $rows = $this->buildTableRows('Users', self::SHEET_HEADERS['Users']);
+            Http::timeout(10)->post($settings['apps_script_url'], [
                 'action' => 'sync_sheet',
                 'sheet' => 'Users',
-                'rows' => $userRows,
+                'rows' => $rows,
             ]);
         } catch (\Throwable $e) {
             Log::warning('GoogleSheetsSyncService syncUsersSheet error: ' . $e->getMessage());
@@ -87,211 +131,62 @@ class GoogleSheetsSyncService
         }
 
         try {
-            $excelService = app(EmployeeExcelService::class);
-            $spreadsheet = $excelService->exportAllEmployees();
-            $synced = 0;
-
-            $titleMap = [
-                'CareerHistory' => 'RiwayatKarir',
-                'FlyingRisk' => 'Flyingrisk',
-                'CareerProjection' => 'ProyeksiKarir',
-                'JobClassPlan' => 'RencanaJob',
-                'SuccessionStatus' => 'PosisiSuksesi',
-                'SuccessionCandidate' => 'CalonPengganti',
-                'IDPManajerial' => 'RencanaPengembanganManajerial',
-                'IDPTechnical' => 'RencanaPengembanganTechnical',
-                'TrainingHistory' => 'RiwayatPelatihan',
-                'Certifications' => 'Sertifikasi',
-            ];
-            $skipSheets = ['DevelopmentGap', 'DevelopmentReview'];
-
-            foreach ($spreadsheet->getAllSheets() as $sheet) {
-                $rawTitle = $sheet->getTitle();
-                if (in_array($rawTitle, $skipSheets, true) || $rawTitle === 'Profile') {
-                    continue;
-                }
-                $title = $titleMap[$rawTitle] ?? $rawTitle;
-                $rows = $sheet->toArray(null, true, false, false);
-                $cleanRows = array_map(function ($r) {
-                    return array_map(fn($v) => $v === null ? '' : (string)$v, $r);
-                }, $rows);
-
-                Http::timeout(20)->post($url, [
-                    'action' => 'sync_sheet',
-                    'sheet' => $title,
-                    'rows' => array_slice($cleanRows, 1),
-                ]);
-                $synced++;
+            $sheetsPayload = [];
+            foreach (self::SHEET_HEADERS as $sheetName => $headers) {
+                $sheetsPayload[$sheetName] = $this->buildTableRows($sheetName, $headers);
             }
 
-            // Sinkronkan juga tabel users
-            $userRows = [];
-            foreach (\App\Models\User::orderBy('id')->get() as $u) {
-                $userRows[] = [
-                    (string)$u->id,
-                    (string)$u->name,
-                    (string)$u->email,
-                    (string)($u->plain_password ?: '-'),
-                    (string)$u->role,
-                    (string)($u->division ?? '-'),
-                    (string)($u->department ?? '-'),
-                    (string)($u->position ?? '-'),
-                    (string)($u->created_at ? $u->created_at->format('Y-m-d H:i:s') : '-'),
-                ];
-            }
-            Http::timeout(20)->post($url, [
-                'action' => 'sync_sheet',
-                'sheet' => 'Users',
-                'rows' => $userRows,
+            $response = Http::timeout(30)->post($url, [
+                'action' => 'sync_all',
+                'sheets' => $sheetsPayload,
             ]);
-            $synced++;
 
-            // Sinkronkan sheet tambahan (HAV16Box, KekuatanUtama, ReviewPengembangan, FeedbackAtasan, RekomendasiTindakLanjut)
-            $employees = \App\Models\Employee::with([
-                'keyStrengths',
-                'developmentReviews',
-            ])->orderBy('nik')->get();
-
-            $havRows = [];
-            $strengthRows = [];
-            $revManRows = [];
-            $revTechRows = [];
-            $feedbackRows = [];
-            $recRows = [];
-
-            $iHav = 1; $iStr = 1; $iRM = 1; $iRT = 1; $iFb = 1; $iRec = 1;
-            foreach ($employees as $emp) {
-                $havRows[] = [
-                    (string)$iHav++,
-                    (string)$emp->nik,
-                    (string)$emp->name,
-                    (string)($emp->division ?? '-'),
-                    (string)($emp->department ?? '-'),
-                    (string)($emp->section ?? '-'),
-                    (string)($emp->position ?? '-'),
-                    (string)($emp->performance_last ?? '-'),
-                    (string)($emp->potass_score_last ?? '-'),
-                    $emp->talent_pool ? 'YA' : 'TIDAK',
-                    (string)($emp->hav_box ?? '-'),
-                    (string)($emp->hav_label ?? '-'),
-                ];
-
-                foreach ($emp->keyStrengths as $ks) {
-                    $strengthRows[] = [
-                        (string)$iStr++,
-                        (string)$emp->nik,
-                        (string)$emp->name,
-                        (string)($emp->division ?? '-'),
-                        (string)($emp->department ?? '-'),
-                        (string)($emp->section ?? '-'),
-                        (string)($emp->position ?? '-'),
-                        (string)($ks->strength_name ?? ''),
-                        (string)($ks->description ?? ''),
-                        (string)($ks->validation_source ?? ''),
-                        (string)($ks->documentation_path ?? ''),
-                    ];
+            if ($response->successful()) {
+                $json = $response->json();
+                if (($json['status'] ?? '') === 'success') {
+                    $count = count($sheetsPayload);
+                    return ['success' => true, 'synced' => $count, 'message' => "{$count} sheet berhasil disinkronkan ke Google Sheets."];
                 }
-
-                foreach ($emp->developmentReviews as $rev) {
-                    $row = [
-                        '',
-                        (string)$emp->nik,
-                        (string)$emp->name,
-                        (string)($emp->division ?? '-'),
-                        (string)($emp->department ?? '-'),
-                        (string)($emp->section ?? '-'),
-                        (string)($emp->position ?? '-'),
-                        (string)($rev->competency ?? ''),
-                        (string)($rev->period ?? ''),
-                        (string)($rev->previous_level ?? ''),
-                        (string)($rev->current_level ?? ''),
-                        (string)($rev->target_level ?? ''),
-                        (string)($rev->growth ?? ''),
-                        (string)($rev->status ?? ''),
-                        (string)($rev->reviewer_notes ?? ''),
-                    ];
-                    if (strtolower($rev->competency_type ?? '') === 'technical') {
-                        $row[0] = (string)$iRT++;
-                        $revTechRows[] = $row;
-                    } else {
-                        $row[0] = (string)$iRM++;
-                        $revManRows[] = $row;
-                    }
-                }
-
-                if (!empty($emp->reviewer_feedback)) {
-                    $feedbackRows[] = [
-                        (string)$iFb++,
-                        (string)$emp->nik,
-                        (string)$emp->name,
-                        (string)$emp->reviewer_feedback,
-                        (string)($emp->reviewer_name ?? '-'),
-                        (string)($emp->reviewer_position ?? '-'),
-                        (string)($emp->review_date ?? '-'),
-                    ];
-                }
-
-                if (!empty($emp->follow_up_recommendations)) {
-                    $recText = is_array($emp->follow_up_recommendations)
-                        ? implode("\n", $emp->follow_up_recommendations)
-                        : (string)$emp->follow_up_recommendations;
-                    $recRows[] = [
-                        (string)$iRec++,
-                        (string)$emp->nik,
-                        (string)$emp->name,
-                        (string)($emp->division ?? '-'),
-                        (string)($emp->department ?? '-'),
-                        (string)($emp->section ?? '-'),
-                        (string)($emp->position ?? '-'),
-                        $recText,
-                    ];
-                }
+                return ['success' => false, 'message' => $json['message'] ?? 'Respon Apps Script tidak sukses.'];
             }
 
-            $profileRows = [];
-            $iProf = 1;
-            foreach ($employees as $emp) {
-                $profileRows[] = [
-                    (string)$iProf++,
-                    (string)$emp->nik,
-                    (string)$emp->name,
-                    (string)($emp->division ?: '-'),
-                    (string)($emp->department ?: '-'),
-                    (string)($emp->section ?: '-'),
-                    (string)($emp->position ?: '-'),
-                    (string)($emp->education ?: '-'),
-                    (string)($emp->current_job_class ?: '-'),
-                    (string)($emp->current_grade ?: '-'),
-                    (string)($emp->age ?? ''),
-                    (string)($emp->tenure_years ?? ''),
-                    (string)($emp->grade_since ?: '-'),
-                    (string)($emp->position_since ?: '-'),
-                    (string)($emp->photo_path ?: ''),
-                ];
-            }
-
-            $extraSheets = [
-                'Profile' => $profileRows,
-                'HAV16Box' => $havRows,
-                'KekuatanUtama' => $strengthRows,
-                'ReviewPengembanganManajerial' => $revManRows,
-                'ReviewPengembanganTechnical' => $revTechRows,
-                'FeedbackAtasan' => $feedbackRows,
-                'RekomendasiTindakLanjut' => $recRows,
-            ];
-            foreach ($extraSheets as $sName => $sRows) {
-                Http::timeout(20)->post($url, [
-                    'action' => 'sync_sheet',
-                    'sheet' => $sName,
-                    'rows' => $sRows,
-                ]);
-                $synced++;
-            }
-
-            return ['success' => true, 'synced' => $synced, 'message' => "{$synced} sheet berhasil disinkronkan ke Google Sheets."];
+            return ['success' => false, 'message' => 'HTTP ' . $response->status() . ' saat menghubungi Apps Script.'];
         } catch (\Throwable $e) {
-            Log::warning('GoogleSheetsSyncService error: ' . $e->getMessage());
+            Log::warning('GoogleSheetsSyncService syncAllSheets error: ' . $e->getMessage());
             return ['success' => false, 'message' => 'Gagal sinkronisasi: ' . $e->getMessage()];
         }
+    }
+
+    private function buildTableRows(string $tableName, array $headers): array
+    {
+        $exists = DB::selectOne("SELECT name FROM sqlite_master WHERE type='table' AND name = ?", [$tableName]);
+        if (!$exists) {
+            return [];
+        }
+
+        $query = DB::table($tableName);
+        $tableCols = collect(DB::select("PRAGMA table_info(\"{$tableName}\")"))->pluck('name')->all();
+        if (in_array('No.', $tableCols, true)) {
+            $query->orderByRaw('CAST("No." AS INTEGER) ASC, rowid ASC');
+        } elseif (in_array('ID', $tableCols, true)) {
+            $query->orderByRaw('CAST("ID" AS INTEGER) ASC, rowid ASC');
+        } else {
+            $query->orderByRaw('rowid ASC');
+        }
+
+        $dbRows = $query->get();
+        $result = [];
+        foreach ($dbRows as $idx => $r) {
+            $rowArr = [];
+            foreach ($headers as $col) {
+                $val = $r->{$col} ?? null;
+                if (($val === null || $val === '') && $col === 'No.') {
+                    $val = (string) ($idx + 1);
+                }
+                $rowArr[] = ($val === null || $val === '') ? '-' : (string) $val;
+            }
+            $result[] = $rowArr;
+        }
+        return $result;
     }
 }

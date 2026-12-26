@@ -2108,12 +2108,17 @@ class TalentRawDataController extends Controller
         if ($request->hasFile('documentation')) {
             $file = $request->file('documentation');
             $filename = time() . '_' . preg_replace('/[^A-Za-z0-9_\.-]/', '_', $file->getClientOriginalName());
-            $dest = public_path('uploads/certifications');
-            if (!is_dir($dest)) {
-                @mkdir($dest, 0755, true);
+            $driveUrl = app(\App\Services\GoogleSheetsSyncService::class)->uploadFileToDrive($file, $filename);
+            if (!empty($driveUrl)) {
+                $docUrl = $driveUrl;
+            } else {
+                $dest = public_path('uploads/certifications');
+                if (!is_dir($dest)) {
+                    @mkdir($dest, 0755, true);
+                }
+                $file->move($dest, $filename);
+                $docUrl = '/uploads/certifications/' . $filename;
             }
-            $file->move($dest, $filename);
-            $docUrl = '/uploads/certifications/' . $filename;
         }
 
         $fmtDate = function ($d) {

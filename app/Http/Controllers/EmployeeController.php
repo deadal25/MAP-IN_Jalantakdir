@@ -2869,9 +2869,7 @@ class EmployeeController extends Controller
             $file = $request->file('documentation');
             $cleanNik = preg_replace('/[^a-zA-Z0-9_-]/', '', $nik);
             $filename = 'tr_' . $cleanNik . '_' . time() . '_' . uniqid() . '.' . $file->getClientOriginalExtension();
-            $destPath = public_path('uploads/training_histories');
-            $this->safeMoveUploadedFile($file, $destPath, $filename);
-            $docPath = '/uploads/training_histories/' . $filename;
+            $docPath = $this->uploadToDriveOrLocal($file, 'uploads/training_histories', $filename);
         }
 
         $fmtDate = function ($d) {
@@ -2957,9 +2955,7 @@ class EmployeeController extends Controller
             $file = $request->file('documentation');
             $cleanNik = preg_replace('/[^a-zA-Z0-9_-]/', '', $nik);
             $filename = 'tr_' . $cleanNik . '_' . time() . '_' . uniqid() . '.' . $file->getClientOriginalExtension();
-            $destPath = public_path('uploads/training_histories');
-            $this->safeMoveUploadedFile($file, $destPath, $filename);
-            $docPath = '/uploads/training_histories/' . $filename;
+            $docPath = $this->uploadToDriveOrLocal($file, 'uploads/training_histories', $filename);
         }
 
         $fmtDate = function ($d) {
@@ -3070,9 +3066,7 @@ class EmployeeController extends Controller
             $file = $request->file('documentation');
             $cleanNik = preg_replace('/[^a-zA-Z0-9_-]/', '', $nik);
             $filename = 'cert_' . $cleanNik . '_' . time() . '_' . uniqid() . '.' . $file->getClientOriginalExtension();
-            $destPath = public_path('uploads/certifications');
-            $this->safeMoveUploadedFile($file, $destPath, $filename);
-            $docVal = '/uploads/certifications/' . $filename;
+            $docVal = $this->uploadToDriveOrLocal($file, 'uploads/certifications', $filename);
         }
 
         $pdo = \Illuminate\Support\Facades\DB::connection()->getPdo();
@@ -3143,9 +3137,7 @@ class EmployeeController extends Controller
             $file = $request->file('documentation');
             $cleanNik = preg_replace('/[^a-zA-Z0-9_-]/', '', $nik);
             $filename = 'cert_' . $cleanNik . '_' . time() . '_' . uniqid() . '.' . $file->getClientOriginalExtension();
-            $destPath = public_path('uploads/certifications');
-            $this->safeMoveUploadedFile($file, $destPath, $filename);
-            $docVal = '/uploads/certifications/' . $filename;
+            $docVal = $this->uploadToDriveOrLocal($file, 'uploads/certifications', $filename);
 
             $stmt = $pdo->prepare('UPDATE "Sertifikasi" SET "Nama Sertifikasi" = ?, "Lembaga Penyelenggara" = ?, "Diperoleh" = ?, "Tanggal Berakhir" = ?, "Bukti Sertifikat URL" = ? WHERE "No." = ? AND "NRP" = ?');
             $stmt->execute([
@@ -4405,6 +4397,19 @@ class EmployeeController extends Controller
         } catch (\Throwable $e) {
             return file_exists($targetPath);
         }
+    }
+
+    /**
+     * Upload file to Google Drive via Apps Script first, falling back to local public/uploads.
+     */
+    protected function uploadToDriveOrLocal(\Illuminate\Http\UploadedFile $file, string $subDir, string $filename): string
+    {
+        $driveUrl = app(\App\Services\GoogleSheetsSyncService::class)->uploadFileToDrive($file, $filename);
+        if (!empty($driveUrl)) {
+            return $driveUrl;
+        }
+        $this->safeMoveUploadedFile($file, public_path($subDir), $filename);
+        return '/' . trim($subDir, '/') . '/' . $filename;
     }
 }
 
