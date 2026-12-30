@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\Log;
 
 class GoogleSheetsSyncService
 {
-    private const DEFAULT_APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbyfDaZ4SbsNqzV_iWsFqmF68ZWCYJtwKkoW2QidLyMFNPoOiL0TuV_xmNnDIj3rtCBDhQ/exec';
+    private const DEFAULT_APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbx4sTZp5_XKOUWamxHxnlAYs_b77JHGtBJhqw3mWAvraplCez-QyOMqkGPWM7QO1hcp/exec';
     private const DEFAULT_SPREADSHEET_ID = '1svW3yBkBjhG_pgldMlK9U5JcrjmMFSwCQeh43C7DfD8';
     private const DEFAULT_DRIVE_FOLDER_ID = '1bVpho5_fT-sv13dRk0ml8JYBpnwKFiqu';
 
