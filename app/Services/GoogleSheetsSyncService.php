@@ -94,8 +94,15 @@ class GoogleSheetsSyncService
 
             if ($response->successful()) {
                 $json = $response->json();
-                if (($json['status'] ?? '') === 'success' && !empty($json['url'])) {
-                    return (string) $json['url'];
+                if (($json['status'] ?? '') === 'success' && (!empty($json['viewUrl']) || !empty($json['url']))) {
+                    if (!empty($json['viewUrl'])) {
+                        return (string) $json['viewUrl'];
+                    }
+                    $rawUrl = (string) $json['url'];
+                    if (preg_match('/[?&]id=([a-zA-Z0-9_-]+)/', $rawUrl, $m)) {
+                        return 'https://drive.google.com/file/d/' . $m[1] . '/view';
+                    }
+                    return $rawUrl;
                 }
                 $this->lastError = $json['message'] ?? 'Respon Apps Script tidak sukses.';
             } else {
@@ -165,6 +172,82 @@ class GoogleSheetsSyncService
         } catch (\Throwable $e) {
             Log::warning('GoogleSheetsSyncService syncAllSheets error: ' . $e->getMessage());
             return ['success' => false, 'message' => 'Gagal sinkronisasi: ' . $e->getMessage()];
+        }
+    }
+
+    public function pullAllFromGoogleSheets(): bool
+    {
+        $settings = $this->getSettings();
+        $url = $settings['apps_script_url'] ?? '';
+        if (($settings['db_mode'] ?? 'sqlite') !== 'google_sheets' || empty($url)) {
+            return false;
+        }
+
+        try {
+            $response = Http::timeout(25)->get($url, [
+                'spreadsheet_id' => $settings['spreadsheet_id'] ?? self::DEFAULT_SPREADSHEET_ID,
+            ]);
+            if (!$response->successful()) {
+                return false;
+            }
+            $json = $response->json();
+            if (($json['status'] ?? '') !== 'success' || empty($json['data']) || !is_array($json['data'])) {
+                return false;
+            }
+
+            $pdo = DB::connection()->getPdo();
+            $pdo->beginTransaction();
+            foreach (self::SHEET_HEADERS as $tableName => $headers) {
+                if ($tableName === 'Users' || !isset($json['data'][$tableName]) || !is_array($json['data'][$tableName])) {
+                    continue;
+                }
+                $rows = $json['data'][$tableName];
+                $exists = DB::selectOne("SELECT name FROM sqlite_master WHERE type='table' AND name = ?", [$tableName]);
+                if (!$exists) {
+                    continue;
+                }
+                $tableCols = collect(DB::select("PRAGMA table_info(\"{$tableName}\")"))->pluck('name')->all();
+                $validIndexes = [];
+                $insertCols = [];
+                foreach ($headers as $idx => $colName) {
+                    if (in_array($colName, $tableCols, true)) {
+                        $validIndexes[] = $idx;
+                        $insertCols[] = $colName;
+                    }
+                }
+                if (empty($insertCols)) {
+                    continue;
+                }
+
+                // Jangan timpa DetailGapManajerial/Technical jika sheet di Apps Script tidak punya kolom Kompetensi
+                if (in_array($tableName, ['DetailGapManajerial', 'DetailGapTechnical'], true) && !in_array('Kompetensi', $insertCols, true)) {
+                    continue;
+                }
+
+                $pdo->exec("DELETE FROM \"{$tableName}\"");
+                if (!empty($rows)) {
+                    $quotedCols = implode(', ', array_map(fn($c) => "\"{$c}\"", $insertCols));
+                    $placeholders = implode(', ', array_fill(0, count($insertCols), '?'));
+                    $stmt = $pdo->prepare("INSERT INTO \"{$tableName}\" ({$quotedCols}) VALUES ({$placeholders})");
+                    foreach ($rows as $row) {
+                        if (!is_array($row)) continue;
+                        $vals = [];
+                        foreach ($validIndexes as $idx) {
+                            $v = $row[$idx] ?? '-';
+                            $vals[] = ($v === '' || $v === null) ? '-' : (string) $v;
+                        }
+                        $stmt->execute($vals);
+                    }
+                }
+            }
+            $pdo->commit();
+            return true;
+        } catch (\Throwable $e) {
+            if (isset($pdo) && $pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            Log::warning('GoogleSheetsSyncService pullAllFromGoogleSheets error: ' . $e->getMessage());
+            return false;
         }
     }
 

@@ -320,13 +320,21 @@
                             <td style="font-size:12px; color:#475569; line-height:1.45; word-break:break-word;">{{ $training->notes ?: '-' }}</td>
                             <td class="text-center">
                                 @if($training->documentation)
+                                    @php
+                                        $trDocHref = $training->documentation;
+                                        if (preg_match('/drive\.google\.com\/uc\?.*[?&]id=([a-zA-Z0-9_-]+)/', (string) $trDocHref, $dm)) {
+                                            $trDocHref = 'https://drive.google.com/file/d/' . $dm[1] . '/view';
+                                        } elseif (!str_starts_with((string) $trDocHref, 'http')) {
+                                            $trDocHref = asset($trDocHref);
+                                        }
+                                    @endphp
                                     @if($training->is_image)
-                                        <a href="{{ asset($training->documentation) }}" target="_blank" rel="noopener noreferrer" class="btn-doc-link" style="background:#eff6ff; border:1px solid #bfdbfe; color:#1d4ed8;" title="Buka Gambar">
-                                            <img src="{{ asset($training->documentation) }}" alt="Preview" style="width:18px; height:18px; object-fit:cover; border-radius:3px; border:1px solid #93c5fd; display:inline-block;">
+                                        <a href="{{ $trDocHref }}" target="_blank" rel="noopener noreferrer" class="btn-doc-link" style="background:#eff6ff; border:1px solid #bfdbfe; color:#1d4ed8;" title="Buka Gambar">
+                                            <img src="{{ $trDocHref }}" alt="Preview" style="width:18px; height:18px; object-fit:cover; border-radius:3px; border:1px solid #93c5fd; display:inline-block;">
                                             <span>Lihat Foto</span>
                                         </a>
                                     @elseif($training->is_pdf)
-                                        <a href="{{ asset($training->documentation) }}" target="_blank" rel="noopener noreferrer" class="btn-doc-link" style="background:#fef2f2; border:1px solid #fecaca; color:#dc2626;" title="Buka Dokumen PDF">
+                                        <a href="{{ $trDocHref }}" target="_blank" rel="noopener noreferrer" class="btn-doc-link" style="background:#fef2f2; border:1px solid #fecaca; color:#dc2626;" title="Buka Dokumen PDF">
                                             <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" fill="currentColor" viewBox="0 0 16 16">
                                                 <path d="M14 14V4.5L9.5 0H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2zM9.5 3A1.5 1.5 0 0 0 11 4.5h2V14a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V2a1 1 0 0 1 1-1h5.5v2z"/>
                                                 <path d="M4.603 12.087a.81.81 0 0 1-.438-.42c-.195-.388-.13-.776.08-1.143.244-.427.721-.698 1.155-.788.82-.17 1.66-.18 2.508-.106.305-.53.642-1.127.935-1.743.238-.5.418-1.02.502-1.554.08-.508.016-.928-.276-1.147-.282-.211-.706-.15-1.002.138-.344.337-.502.83-.53 1.349-.03.54.12 1.07.382 1.55.074.137.165.267.267.388-.344.757-.745 1.488-1.189 2.19-.66-.027-1.328-.027-1.892.143z"/>
@@ -334,9 +342,9 @@
                                             <span>Lihat PDF</span>
                                         </a>
                                     @else
-                                        <a href="{{ asset($training->documentation) }}" target="_blank" rel="noopener noreferrer" class="btn-doc-link" style="background:#f1f5f9; border:1px solid #cbd5e1; color:#334155;" title="Buka Dokumen">
+                                        <a href="{{ $trDocHref }}" target="_blank" rel="noopener noreferrer" class="btn-doc-link" style="background:#f1f5f9; border:1px solid #cbd5e1; color:#334155;" title="Buka Dokumen">
                                             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
-                                            <span>Lihat File</span>
+                                            <span>Lihat Dokumen</span>
                                         </a>
                                     @endif
                                 @else
@@ -419,14 +427,22 @@
                             @endif
 
                             @if($cert->documentation)
+                                @php
+                                    $certDocHref = $cert->documentation;
+                                    if (preg_match('/drive\.google\.com\/uc\?.*[?&]id=([a-zA-Z0-9_-]+)/', (string) $certDocHref, $cm)) {
+                                        $certDocHref = 'https://drive.google.com/file/d/' . $cm[1] . '/view';
+                                    } elseif (!str_starts_with((string) $certDocHref, 'http')) {
+                                        $certDocHref = asset($certDocHref);
+                                    }
+                                @endphp
                                 <div style="margin-top: 8px; padding-top: 6px; border-top: 1px dashed #e2e8f0; display:flex; align-items:center; gap:6px;">
                                     @if($cert->is_image)
-                                        <a href="{{ asset($cert->documentation) }}" target="_blank" rel="noopener noreferrer" class="btn-doc-link" style="background:#eff6ff; border:1px solid #bfdbfe; color:#1d4ed8; font-size:11.6px; padding:3px 8px;" title="Lihat Dokumen / Bukti Sertifikat">
-                                            <img src="{{ asset($cert->documentation) }}" alt="Preview" style="width:16px; height:16px; object-fit:cover; border-radius:3px; border:1px solid #93c5fd; display:inline-block;">
+                                        <a href="{{ $certDocHref }}" target="_blank" rel="noopener noreferrer" class="btn-doc-link" style="background:#eff6ff; border:1px solid #bfdbfe; color:#1d4ed8; font-size:11.6px; padding:3px 8px;" title="Lihat Dokumen / Bukti Sertifikat">
+                                            <img src="{{ $certDocHref }}" alt="Preview" style="width:16px; height:16px; object-fit:cover; border-radius:3px; border:1px solid #93c5fd; display:inline-block;">
                                             <span>Lihat Dokumen</span>
                                         </a>
                                     @elseif($cert->is_pdf)
-                                        <a href="{{ asset($cert->documentation) }}" target="_blank" rel="noopener noreferrer" class="btn-doc-link" style="background:#fef2f2; border:1px solid #fecaca; color:#dc2626; font-size:11.6px; padding:3px 8px;" title="Buka Dokumen PDF Sertifikat">
+                                        <a href="{{ $certDocHref }}" target="_blank" rel="noopener noreferrer" class="btn-doc-link" style="background:#fef2f2; border:1px solid #fecaca; color:#dc2626; font-size:11.6px; padding:3px 8px;" title="Buka Dokumen PDF Sertifikat">
                                             <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" fill="currentColor" viewBox="0 0 16 16">
                                                 <path d="M14 14V4.5L9.5 0H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2zM9.5 3A1.5 1.5 0 0 0 11 4.5h2V14a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V2a1 1 0 0 1 1-1h5.5v2z"/>
                                                 <path d="M4.603 12.087a.81.81 0 0 1-.438-.42c-.195-.388-.13-.776.08-1.143.244-.427.721-.698 1.155-.788.82-.17 1.66-.18 2.508-.106.305-.53.642-1.127.935-1.743.238-.5.418-1.02.502-1.554.08-.508.016-.928-.276-1.147-.282-.211-.706-.15-1.002.138-.344.337-.502.83-.53 1.349-.03.54.12 1.07.382 1.55.074.137.165.267.267.388-.344.757-.745 1.488-1.189 2.19-.66-.027-1.328-.027-1.892.143z"/>
@@ -434,7 +450,7 @@
                                             <span>Lihat PDF</span>
                                         </a>
                                     @else
-                                        <a href="{{ asset($cert->documentation) }}" target="_blank" rel="noopener noreferrer" class="btn-doc-link" style="background:#f1f5f9; border:1px solid #cbd5e1; color:#334155; font-size:11.6px; padding:3px 8px;" title="Buka Berkas Sertifikat">
+                                        <a href="{{ $certDocHref }}" target="_blank" rel="noopener noreferrer" class="btn-doc-link" style="background:#f1f5f9; border:1px solid #cbd5e1; color:#334155; font-size:11.6px; padding:3px 8px;" title="Buka Berkas Sertifikat">
                                             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
                                             <span>Lihat Dokumen</span>
                                         </a>
