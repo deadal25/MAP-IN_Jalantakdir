@@ -139,6 +139,49 @@ class GoogleSheetsSyncService
         }
     }
 
+    public function syncSheets(array $sheetNames): array
+    {
+        $settings = $this->getSettings();
+        $url = $settings['apps_script_url'] ?? '';
+        if (($settings['db_mode'] ?? 'sqlite') !== 'google_sheets' || empty($url)) {
+            return ['success' => false, 'message' => 'Sync tidak aktif.'];
+        }
+
+        $targets = array_values(array_intersect($sheetNames, array_keys(self::SHEET_HEADERS)));
+        if (empty($targets)) {
+            return $this->syncAllSheets();
+        }
+
+        try {
+            $ssId = $settings['spreadsheet_id'] ?? self::DEFAULT_SPREADSHEET_ID;
+            if (count($targets) === 1) {
+                $name = $targets[0];
+                $rows = $this->buildTableRows($name, self::SHEET_HEADERS[$name]);
+                $res = Http::timeout(15)->post($url, [
+                    'action' => 'sync_sheet',
+                    'spreadsheet_id' => $ssId,
+                    'sheet' => $name,
+                    'rows' => $rows,
+                ]);
+                return ['success' => $res->successful(), 'synced' => 1];
+            }
+
+            $payloads = [];
+            foreach ($targets as $name) {
+                $payloads[$name] = $this->buildTableRows($name, self::SHEET_HEADERS[$name]);
+            }
+            $res = Http::timeout(20)->post($url, [
+                'action' => 'sync_all',
+                'spreadsheet_id' => $ssId,
+                'sheets' => $payloads,
+            ]);
+            return ['success' => $res->successful(), 'synced' => count($targets)];
+        } catch (\Throwable $e) {
+            Log::warning('GoogleSheetsSyncService syncSheets error: ' . $e->getMessage());
+            return ['success' => false, 'message' => $e->getMessage()];
+        }
+    }
+
     public function syncAllSheets(): array
     {
         $settings = $this->getSettings();
@@ -175,6 +218,44 @@ class GoogleSheetsSyncService
         }
     }
 
+    public function pullSheetsFromGoogleSheets(array $sheetNames): bool
+    {
+        $settings = $this->getSettings();
+        $url = $settings['apps_script_url'] ?? '';
+        if (($settings['db_mode'] ?? 'sqlite') !== 'google_sheets' || empty($url)) {
+            return false;
+        }
+
+        $targets = array_values(array_intersect($sheetNames, array_keys(self::SHEET_HEADERS)));
+        if (empty($targets)) {
+            return $this->pullAllFromGoogleSheets();
+        }
+
+        try {
+            $ssId = $settings['spreadsheet_id'] ?? self::DEFAULT_SPREADSHEET_ID;
+            $dataMap = [];
+            foreach ($targets as $name) {
+                $res = Http::timeout(12)->get($url, [
+                    'spreadsheet_id' => $ssId,
+                    'sheet' => $name,
+                ]);
+                if ($res->successful()) {
+                    $j = $res->json();
+                    if (($j['status'] ?? '') === 'success' && isset($j['rows']) && is_array($j['rows'])) {
+                        $dataMap[$name] = $j['rows'];
+                    }
+                }
+            }
+            if (empty($dataMap)) {
+                return false;
+            }
+            return $this->hydrateTablesFromData($dataMap);
+        } catch (\Throwable $e) {
+            Log::warning('GoogleSheetsSyncService pullSheetsFromGoogleSheets error: ' . $e->getMessage());
+            return false;
+        }
+    }
+
     public function pullAllFromGoogleSheets(): bool
     {
         $settings = $this->getSettings();
@@ -194,14 +275,23 @@ class GoogleSheetsSyncService
             if (($json['status'] ?? '') !== 'success' || empty($json['data']) || !is_array($json['data'])) {
                 return false;
             }
+            return $this->hydrateTablesFromData($json['data']);
+        } catch (\Throwable $e) {
+            Log::warning('GoogleSheetsSyncService pullAllFromGoogleSheets error: ' . $e->getMessage());
+            return false;
+        }
+    }
 
-            $pdo = DB::connection()->getPdo();
+    private function hydrateTablesFromData(array $dataMap): bool
+    {
+        $pdo = DB::connection()->getPdo();
+        try {
             $pdo->beginTransaction();
-            foreach (self::SHEET_HEADERS as $tableName => $headers) {
-                if ($tableName === 'Users' || !isset($json['data'][$tableName]) || !is_array($json['data'][$tableName])) {
+            foreach ($dataMap as $tableName => $rows) {
+                if ($tableName === 'Users' || !isset(self::SHEET_HEADERS[$tableName]) || !is_array($rows)) {
                     continue;
                 }
-                $rows = $json['data'][$tableName];
+                $headers = self::SHEET_HEADERS[$tableName];
                 $exists = DB::selectOne("SELECT name FROM sqlite_master WHERE type='table' AND name = ?", [$tableName]);
                 if (!$exists) {
                     continue;
@@ -218,8 +308,6 @@ class GoogleSheetsSyncService
                 if (empty($insertCols)) {
                     continue;
                 }
-
-                // Jangan timpa DetailGapManajerial/Technical jika sheet di Apps Script tidak punya kolom Kompetensi
                 if (in_array($tableName, ['DetailGapManajerial', 'DetailGapTechnical'], true) && !in_array('Kompetensi', $insertCols, true)) {
                     continue;
                 }
@@ -243,10 +331,10 @@ class GoogleSheetsSyncService
             $pdo->commit();
             return true;
         } catch (\Throwable $e) {
-            if (isset($pdo) && $pdo->inTransaction()) {
+            if ($pdo->inTransaction()) {
                 $pdo->rollBack();
             }
-            Log::warning('GoogleSheetsSyncService pullAllFromGoogleSheets error: ' . $e->getMessage());
+            Log::warning('GoogleSheetsSyncService hydrateTablesFromData error: ' . $e->getMessage());
             return false;
         }
     }

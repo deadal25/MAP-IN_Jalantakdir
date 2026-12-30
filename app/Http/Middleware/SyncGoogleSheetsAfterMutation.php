@@ -15,11 +15,17 @@ class SyncGoogleSheetsAfterMutation
 
         if ($isVercel && $request->isMethod('GET') && !$request->is('login', 'logout', 'quick-login*', 'up')) {
             $hydratedFlag = '/tmp/.gsheets_hydrated';
-            $needsPull = !file_exists($hydratedFlag) || ($request->hasSession() && $request->session()->pull('gs_pull_needed', false));
-            if ($needsPull) {
-                $ok = app(GoogleSheetsSyncService::class)->pullAllFromGoogleSheets();
-                if ($ok) {
+            $syncService = app(GoogleSheetsSyncService::class);
+            if (!file_exists($hydratedFlag)) {
+                if ($syncService->pullAllFromGoogleSheets()) {
                     @file_put_contents($hydratedFlag, (string) time());
+                }
+            } elseif ($request->hasSession()) {
+                $pullSheets = $request->session()->pull('gs_pull_sheets', null);
+                if (is_array($pullSheets) && !empty($pullSheets)) {
+                    $syncService->pullSheetsFromGoogleSheets($pullSheets);
+                } elseif ($pullSheets === 'all') {
+                    $syncService->pullAllFromGoogleSheets();
                 }
             }
         }
@@ -32,17 +38,82 @@ class SyncGoogleSheetsAfterMutation
             && !$request->is('login', 'logout', 'quick-login*')
         ) {
             $syncService = app(GoogleSheetsSyncService::class);
+            $affectedSheets = $this->resolveAffectedSheets($request);
+
             if ($isVercel) {
-                $syncService->syncAllSheets();
-                @file_put_contents('/tmp/.gsheets_hydrated', (string) time());
-                if ($request->hasSession()) {
-                    $request->session()->put('gs_pull_needed', true);
+                if (!empty($affectedSheets)) {
+                    $syncService->syncSheets($affectedSheets);
+                    if ($request->hasSession()) {
+                        $request->session()->put('gs_pull_sheets', $affectedSheets);
+                    }
+                } else {
+                    $syncService->syncAllSheets();
+                    if ($request->hasSession()) {
+                        $request->session()->put('gs_pull_sheets', 'all');
+                    }
                 }
+                @file_put_contents('/tmp/.gsheets_hydrated', (string) time());
             } else {
                 $syncService->syncIfEnabled();
             }
         }
 
         return $response;
+    }
+
+    private function resolveAffectedSheets(Request $request): array
+    {
+        $path = strtolower($request->path());
+
+        if (str_contains($path, 'certification') || str_contains($path, 'sertifikasi')) {
+            return ['Sertifikasi'];
+        }
+        if (str_contains($path, 'training-history') || str_contains($path, 'riwayat-pelatihan')) {
+            return ['RiwayatPelatihan'];
+        }
+        if (str_contains($path, 'idp')) {
+            return ['RencanaPengembanganManajerial', 'RencanaPengembanganTechnical'];
+        }
+        if (str_contains($path, 'competency-gap') || str_contains($path, 'development-gap')) {
+            return ['DetailGapManajerial', 'DetailGapTechnical', 'ReviewPengembanganManajerial', 'ReviewPengembanganTechnical', 'Potass'];
+        }
+        if (str_contains($path, 'development-review') || str_contains($path, 'review-pengembangan')) {
+            return ['ReviewPengembanganManajerial', 'ReviewPengembanganTechnical', 'DetailGapManajerial', 'DetailGapTechnical', 'Potass'];
+        }
+        if (str_contains($path, 'performance')) {
+            return ['Performance'];
+        }
+        if (str_contains($path, 'potass') || str_contains($path, 'talent-assessment')) {
+            return ['Potass', 'DetailGapManajerial', 'ReviewPengembanganManajerial'];
+        }
+        if (str_contains($path, 'flying-risk')) {
+            return ['Flyingrisk'];
+        }
+        if (str_contains($path, 'proyeksi-karir') || str_contains($path, 'career-plan')) {
+            return ['ProyeksiKarir'];
+        }
+        if (str_contains($path, 'rencana-job') || str_contains($path, 'job-class')) {
+            return ['RencanaJob'];
+        }
+        if (str_contains($path, 'career-history') || str_contains($path, 'riwayat-karier')) {
+            return ['RiwayatKarir'];
+        }
+        if (str_contains($path, 'succession-position') || str_contains($path, 'status-suksesi')) {
+            return ['PosisiSuksesi'];
+        }
+        if (str_contains($path, 'succession-candidate') || str_contains($path, 'calon-suksesi')) {
+            return ['CalonPengganti'];
+        }
+        if (str_contains($path, 'strength')) {
+            return ['KekuatanUtama'];
+        }
+        if (str_contains($path, 'profile')) {
+            return ['Profile'];
+        }
+        if (str_contains($path, 'users') || str_contains($path, 'akun')) {
+            return ['Users'];
+        }
+
+        return [];
     }
 }
