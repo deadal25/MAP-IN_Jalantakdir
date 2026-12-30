@@ -12,21 +12,22 @@ class SyncGoogleSheetsAfterMutation
     public function handle(Request $request, Closure $next): Response
     {
         $isVercel = isset($_ENV['VERCEL']) || isset($_SERVER['VERCEL']) || file_exists('/tmp/Jalantakdir.sqlite');
+        $writeMarker = '/tmp/.gs_last_write';
 
-        if ($isVercel && $request->isMethod('GET') && !$request->is('login', 'logout', 'quick-login*', 'up')) {
-            $hydratedFlag = '/tmp/.gsheets_hydrated';
-            $syncService = app(GoogleSheetsSyncService::class);
-            if (!file_exists($hydratedFlag)) {
-                if ($syncService->pullAllFromGoogleSheets()) {
-                    @file_put_contents($hydratedFlag, (string) time());
-                }
-            } elseif ($request->hasSession()) {
-                $pullSheets = $request->session()->pull('gs_pull_sheets', null);
+        if ($isVercel && $request->isMethod('GET') && $request->hasSession() && !$request->is('login', 'logout', 'quick-login*', 'up')) {
+            $pullSheets = $request->session()->pull('gs_pull_sheets', null);
+            $expectedWriteId = $request->session()->pull('gs_write_id', null);
+            $localWriteId = file_exists($writeMarker) ? trim((string) @file_get_contents($writeMarker)) : '';
+
+            // Hanya pull dari Google Sheets jika request jatuh ke container Vercel yang berbeda
+            if ($pullSheets && $expectedWriteId && $localWriteId !== $expectedWriteId) {
+                $syncService = app(GoogleSheetsSyncService::class);
                 if (is_array($pullSheets) && !empty($pullSheets)) {
                     $syncService->pullSheetsFromGoogleSheets($pullSheets);
                 } elseif ($pullSheets === 'all') {
                     $syncService->pullAllFromGoogleSheets();
                 }
+                @file_put_contents($writeMarker, $expectedWriteId);
             }
         }
 
@@ -41,18 +42,22 @@ class SyncGoogleSheetsAfterMutation
             $affectedSheets = $this->resolveAffectedSheets($request);
 
             if ($isVercel) {
+                $writeId = uniqid('', true);
+                @file_put_contents($writeMarker, $writeId);
+
                 if (!empty($affectedSheets)) {
                     $syncService->syncSheets($affectedSheets);
                     if ($request->hasSession()) {
                         $request->session()->put('gs_pull_sheets', $affectedSheets);
+                        $request->session()->put('gs_write_id', $writeId);
                     }
                 } else {
                     $syncService->syncAllSheets();
                     if ($request->hasSession()) {
                         $request->session()->put('gs_pull_sheets', 'all');
+                        $request->session()->put('gs_write_id', $writeId);
                     }
                 }
-                @file_put_contents('/tmp/.gsheets_hydrated', (string) time());
             } else {
                 $syncService->syncIfEnabled();
             }
