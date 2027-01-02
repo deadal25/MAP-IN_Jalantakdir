@@ -2187,19 +2187,29 @@ class TalentRawDataController extends Controller
     public function updateCertification(Request $request, int $id)
     {
         $this->ensureSuperAdmin();
-        $cert = Certification::findOrFail($id);
         $validated = $request->validate([
             'name' => 'required|string|max:255',
             'obtained_date' => 'nullable|string|max:100',
             'valid_until' => 'nullable|string|max:100',
             'issuer' => 'nullable|string|max:255',
         ]);
-        $cert->update([
-            'name' => $validated['name'],
-            'obtained_date' => $validated['obtained_date'] ?? null,
-            'valid_until' => $validated['valid_until'] ?? null,
-            'issuer' => $validated['issuer'] ?? null,
-        ]);
+
+        $fmtDate = function ($d) {
+            $d = trim((string) $d);
+            if ($d === '' || $d === '-') return '-';
+            try {
+                return \Carbon\Carbon::parse($d)->format('d F Y');
+            } catch (\Throwable $e) {
+                return $d;
+            }
+        };
+        $obtainedFormatted = !empty($validated['obtained_date']) ? $fmtDate($validated['obtained_date']) : '-';
+        $validFormatted = !empty($validated['valid_until']) ? $fmtDate($validated['valid_until']) : '-';
+        $issuerVal = trim((string) ($validated['issuer'] ?? '-')) ?: '-';
+
+        $pdo = DB::connection()->getPdo();
+        $stmt = $pdo->prepare('UPDATE "Sertifikasi" SET "Nama Sertifikasi" = ?, "Lembaga Penyelenggara" = ?, "Diperoleh" = ?, "Tanggal Berakhir" = ? WHERE "No." = ?');
+        $stmt->execute([$validated['name'], $issuerVal, $obtainedFormatted, $validFormatted, (string) $id]);
 
         return redirect()->route('impor-data-talenta', ['sheet' => 'sertifikasi'])
             ->with('success', 'Data sertifikasi berhasil diperbarui.');
