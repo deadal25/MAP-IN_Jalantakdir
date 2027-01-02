@@ -174,6 +174,9 @@ Route::middleware(['auth'])->group(function () {
     Route::post('/karyawan/{nik}/development-review/feedback', [EmployeeController::class, 'updateReviewFeedback'])->name('karyawan.development-review.feedback.update');
 
     // Update Employee Photo / Avatar (Super Admin & HR Admin)
+    Route::get('/karyawan/{nik}/avatar', function ($nik) {
+        return redirect()->route('karyawan.show', ['nik' => $nik, 'tab' => 'profil-individu']);
+    });
     Route::post('/karyawan/{nik}/avatar', [EmployeeController::class, 'updateAvatar'])->name('karyawan.avatar.update');
 
     // Route Redirects for Legacy Tab URLs to New Slugs

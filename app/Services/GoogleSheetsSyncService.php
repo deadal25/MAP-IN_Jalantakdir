@@ -83,12 +83,32 @@ class GoogleSheetsSyncService
                 $this->lastError = 'Gagal membaca file upload.';
                 return null;
             }
+            $mimeType = $file->getMimeType() ?: 'application/octet-stream';
+            return $this->uploadRawToDrive($contents, $filename, $mimeType);
+        } catch (\Throwable $e) {
+            $this->lastError = $e->getMessage();
+            Log::warning('GoogleSheetsSyncService uploadFileToDrive error: ' . $e->getMessage());
+        }
 
+        return null;
+    }
+
+    public function uploadRawToDrive(string $contents, string $filename, string $mimeType = 'image/jpeg'): ?string
+    {
+        $this->lastError = null;
+        $settings = $this->getSettings();
+        $url = $settings['apps_script_url'] ?? '';
+        if (empty($url)) {
+            $this->lastError = 'Apps Script URL belum dikonfigurasi.';
+            return null;
+        }
+
+        try {
             $response = Http::timeout(25)->post($url, [
                 'action' => 'upload_file',
                 'drive_folder_id' => $settings['drive_folder_id'] ?? self::DEFAULT_DRIVE_FOLDER_ID,
                 'filename' => $filename,
-                'mimeType' => $file->getMimeType() ?: 'application/octet-stream',
+                'mimeType' => $mimeType,
                 'base64' => base64_encode($contents),
             ]);
 
@@ -110,7 +130,7 @@ class GoogleSheetsSyncService
             }
         } catch (\Throwable $e) {
             $this->lastError = $e->getMessage();
-            Log::warning('GoogleSheetsSyncService uploadFileToDrive error: ' . $e->getMessage());
+            Log::warning('GoogleSheetsSyncService uploadRawToDrive error: ' . $e->getMessage());
         }
 
         return null;

@@ -435,7 +435,16 @@ class EmployeeController extends Controller
             'grade_since' => $row->{'Grade Sejak'} ?? '-',
             'position_since' => $row->{'Jabatan Sejak'} ?? '-',
             'photo_url' => $row->{'Foto URL'} ?? null,
-            'avatar' => !empty($row->{'Foto URL'}) ? $row->{'Foto URL'} : '/images/avatar-budi.png',
+            'avatar' => (function () use ($row) {
+                $raw = trim((string) ($row->{'Foto URL'} ?? ''));
+                if ($raw === '' || $raw === '-') {
+                    return '/images/avatar-budi.png';
+                }
+                if (preg_match('#drive\.google\.com/file/d/([a-zA-Z0-9_-]+)#', $raw, $m) || preg_match('#drive\.google\.com/open\?id=([a-zA-Z0-9_-]+)#', $raw, $m)) {
+                    return 'https://drive.google.com/thumbnail?id=' . $m[1] . '&sz=w400';
+                }
+                return $raw;
+            })(),
             'talent_pool_status' => (function () use ($nik, $row) {
                 $p24 = \Illuminate\Support\Facades\DB::table('Performance')->where('NRP', $nik)->value('2024') ?? ($row->{'2024'} ?? '-');
                 $p25 = \Illuminate\Support\Facades\DB::table('Performance')->where('NRP', $nik)->value('2025') ?? ($row->{'2025'} ?? '-');
@@ -4333,54 +4342,76 @@ class EmployeeController extends Controller
             return redirect()->back()->with('error', 'Anda harus login sebagai Super Admin atau HR Admin untuk mengubah foto profil.');
         }
 
-        $employee = Employee::where('nik', $nik)->firstOrFail();
+        $profile = \Illuminate\Support\Facades\DB::table('Profile')->where('NRP', $nik)->first();
+        if (!$profile) {
+            abort(404);
+        }
+        $empName = $profile->{'Nama Lengkap'} ?? $nik;
 
         $request->validate([
-            'avatar_file' => 'nullable|image|mimes:jpeg,png,jpg,webp|max:3072',
+            'avatar_file' => 'nullable|image|mimes:jpeg,png,jpg,webp|max:5120',
             'preset_avatar' => 'nullable|string',
         ]);
+
+        $syncService = app(\App\Services\GoogleSheetsSyncService::class);
+        $newFotoUrl = null;
 
         if ($request->filled('cropped_avatar')) {
             $base64Data = $request->input('cropped_avatar');
             if (preg_match('/^data:image\/(\w+);base64,/', $base64Data, $typeMatches)) {
                 $rawImage = base64_decode(substr($base64Data, strpos($base64Data, ',') + 1));
                 if ($rawImage !== false) {
-                    $ext = strtolower($typeMatches[1]) === 'jpeg' ? 'jpg' : strtolower($typeMatches[1]);
-                    $cleanNik = preg_replace('/[^a-zA-Z0-9_-]/', '', $employee->nik);
+                    $rawExt = strtolower($typeMatches[1]);
+                    $ext = $rawExt === 'jpeg' ? 'jpg' : $rawExt;
+                    $mimeType = 'image/' . ($rawExt === 'jpg' ? 'jpeg' : $rawExt);
+                    $cleanNik = preg_replace('/[^a-zA-Z0-9_-]/', '', $nik);
                     $filename = 'avatar_' . $cleanNik . '_' . time() . '.' . $ext;
-                    $destPath = public_path('uploads/avatars');
-                    if (!file_exists($destPath)) {
-                        mkdir($destPath, 0755, true);
-                    }
-                    file_put_contents($destPath . '/' . $filename, $rawImage);
-                    $employee->avatar = '/uploads/avatars/' . $filename;
-                    $employee->save();
 
-                    $roleText = Auth::user()->role_name;
-                    return redirect()->back()->with('success', "Foto profil {$employee->name} berhasil disesuaikan & diperbarui oleh {$roleText}.");
+                    $driveUrl = $syncService->uploadRawToDrive($rawImage, $filename, $mimeType);
+                    if (!empty($driveUrl)) {
+                        $newFotoUrl = $driveUrl;
+                    } else {
+                        $destPath = public_path('uploads/avatars');
+                        if (!file_exists($destPath)) {
+                            @mkdir($destPath, 0755, true);
+                        }
+                        if (@file_put_contents($destPath . '/' . $filename, $rawImage) !== false) {
+                            $newFotoUrl = '/uploads/avatars/' . $filename;
+                        } elseif ($syncService->lastError) {
+                            return redirect()->back()->with('error', 'Upload foto ke Google Drive gagal: ' . $syncService->lastError);
+                        }
+                    }
                 }
             }
         }
 
-        if ($request->hasFile('avatar_file')) {
+        if ($newFotoUrl === null && $request->hasFile('avatar_file')) {
             $file = $request->file('avatar_file');
-            $cleanNik = preg_replace('/[^a-zA-Z0-9_-]/', '', $employee->nik);
+            $cleanNik = preg_replace('/[^a-zA-Z0-9_-]/', '', $nik);
             $filename = 'avatar_' . $cleanNik . '_' . time() . '.' . $file->getClientOriginalExtension();
-            $destPath = public_path('uploads/avatars');
-            $this->safeMoveUploadedFile($file, $destPath, $filename);
-            $employee->avatar = '/uploads/avatars/' . $filename;
-            $employee->save();
-
-            $roleText = Auth::user()->role_name;
-            return redirect()->back()->with('success', "Foto profil {$employee->name} berhasil diperbarui oleh {$roleText}.");
+            $uploadedUrl = $this->uploadToDriveOrLocal($file, 'uploads/avatars', $filename);
+            if ($uploadedUrl !== '-') {
+                $newFotoUrl = $uploadedUrl;
+            }
         }
 
-        if ($request->filled('preset_avatar')) {
-            $employee->avatar = $request->input('preset_avatar');
-            $employee->save();
+        if ($newFotoUrl === null && $request->filled('preset_avatar')) {
+            $newFotoUrl = $request->input('preset_avatar');
+        }
+
+        if ($newFotoUrl !== null) {
+            $pdo = \Illuminate\Support\Facades\DB::connection()->getPdo();
+            $stmt = $pdo->prepare('UPDATE "Profile" SET "Foto URL" = ? WHERE "NRP" = ?');
+            $stmt->execute([$newFotoUrl, $nik]);
+
+            $hasKaryawan = \Illuminate\Support\Facades\DB::selectOne("SELECT name FROM sqlite_master WHERE type='table' AND name = 'karyawan'");
+            if ($hasKaryawan) {
+                $stmtK = $pdo->prepare('UPDATE "karyawan" SET "Foto URL" = ? WHERE "NRP" = ?');
+                $stmtK->execute([$newFotoUrl, $nik]);
+            }
 
             $roleText = Auth::user()->role_name;
-            return redirect()->back()->with('success', "Foto profil {$employee->name} berhasil diperbarui oleh {$roleText}.");
+            return redirect()->back()->with('success', "Foto profil {$empName} berhasil diperbarui oleh {$roleText} dan disimpan ke Google Drive / Profile.");
         }
 
         return redirect()->back()->with('error', 'Silakan pilih file foto atau salah satu foto preset.');
