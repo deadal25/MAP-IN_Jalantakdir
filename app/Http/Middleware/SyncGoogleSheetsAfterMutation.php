@@ -36,7 +36,7 @@ class SyncGoogleSheetsAfterMutation
         if (
             in_array($request->method(), ['POST', 'PUT', 'PATCH', 'DELETE'], true)
             && $response->getStatusCode() < 400
-            && !$request->is('login', 'logout', 'quick-login*')
+            && !$request->is('login', 'logout', 'quick-login*', 'karyawan/excel/preview', 'pengaturan-sistem/sync-all')
         ) {
             $syncService = app(GoogleSheetsSyncService::class);
             $affectedSheets = $this->resolveAffectedSheets($request);
@@ -70,6 +70,37 @@ class SyncGoogleSheetsAfterMutation
     {
         $path = strtolower($request->path());
 
+        if (str_contains($path, 'destroy-sheet/')) {
+            $slug = trim((string) str_replace('impor-data-talenta/destroy-sheet/', '', $path), '/');
+            $map = [
+                'profile' => ['Profile'],
+                'riwayatkarier' => ['RiwayatKarir'],
+                'performance' => ['Performance'],
+                'potass' => ['Potass'],
+                'strength' => ['KekuatanUtama'],
+                'flyingrisk' => ['Flyingrisk'],
+                'proyeksikarir' => ['ProyeksiKarir'],
+                'rencanajob' => ['RencanaJob'],
+                'statussuksesi' => ['PosisiSuksesi', 'CalonPengganti'],
+                'developmentgap' => ['DetailGapManajerial', 'DetailGapTechnical'],
+                'idp' => ['RencanaPengembanganManajerial', 'RencanaPengembanganTechnical'],
+                'riwayatpelatihan' => ['RiwayatPelatihan'],
+                'sertifikasi' => ['Sertifikasi'],
+            ];
+            return $map[$slug] ?? [];
+        }
+        if (str_contains($path, '/avatar')) {
+            return ['Profile'];
+        }
+        if (str_contains($path, 'talent-snapshot/hav-box')) {
+            return ['HAV16Box'];
+        }
+        if (str_ends_with($path, 'talent-snapshot')) {
+            return ['Profile', 'Performance', 'Potass', 'HAV16Box', 'Flyingrisk'];
+        }
+        if (str_contains($path, 'development-review/feedback')) {
+            return ['FeedbackAtasan', 'RekomendasiTindakLanjut'];
+        }
         if (str_contains($path, 'certification') || str_contains($path, 'sertifikasi')) {
             return ['Sertifikasi'];
         }
@@ -94,7 +125,7 @@ class SyncGoogleSheetsAfterMutation
         if (str_contains($path, 'flying-risk')) {
             return ['Flyingrisk'];
         }
-        if (str_contains($path, 'proyeksi-karir') || str_contains($path, 'career-plan')) {
+        if (str_contains($path, 'proyeksi-karir') || str_contains($path, 'career-plan') || str_contains($path, 'career-path')) {
             return ['ProyeksiKarir'];
         }
         if (str_contains($path, 'rencana-job') || str_contains($path, 'job-class')) {
@@ -117,6 +148,12 @@ class SyncGoogleSheetsAfterMutation
         }
         if (str_contains($path, 'users') || str_contains($path, 'akun')) {
             return ['Users'];
+        }
+        if ($request->isMethod('POST') && $path === 'karyawan') {
+            return ['Profile'];
+        }
+        if ($request->isMethod('PUT') && preg_match('#^karyawan/[^/]+$#', $path)) {
+            return ['Profile'];
         }
 
         return [];
