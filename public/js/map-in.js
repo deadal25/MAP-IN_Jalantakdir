@@ -2743,11 +2743,32 @@ window.openDeleteReviewModal = function(id) {
         // Draw cropped circular area scaled up
         expCtx.drawImage(cropCanvas, 50, 50, 240, 240, 0, 0, 400, 400);
 
-        const croppedDataUrl = exportCanvas.toDataURL('image/png', 0.95);
+        const croppedDataUrl = exportCanvas.toDataURL('image/jpeg', 0.85);
 
-        // Populate hidden input with base64 data URL
+        // Replace original multi-MB file input with compressed 400x400 JPEG so Vercel never blocks large multipart/base64 payloads
+        let replacedFileInput = false;
+        if (activeInputElem && typeof DataTransfer !== 'undefined') {
+            try {
+                const byteString = atob(croppedDataUrl.split(',')[1]);
+                const ab = new ArrayBuffer(byteString.length);
+                const ia = new Uint8Array(ab);
+                for (let i = 0; i < byteString.length; i++) {
+                    ia[i] = byteString.charCodeAt(i);
+                }
+                const blob = new Blob([ab], { type: 'image/jpeg' });
+                const file = new File([blob], 'avatar_cropped.jpg', { type: 'image/jpeg' });
+                const dt = new DataTransfer();
+                dt.items.add(file);
+                activeInputElem.files = dt.files;
+                replacedFileInput = true;
+            } catch (e) {
+                replacedFileInput = false;
+            }
+        }
+
+        // Populate hidden input only as fallback if DataTransfer is unavailable
         if (activeHiddenInput) {
-            activeHiddenInput.value = croppedDataUrl;
+            activeHiddenInput.value = replacedFileInput ? '' : croppedDataUrl;
         }
 
         // Update preview image
