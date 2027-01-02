@@ -1,0 +1,18 @@
+.env
+.env.*
+.git
+.htaccess
+public/.htaccess
+node_modules
+vendor
+scratch
+storage/*.key
+storage/logs/*.log
+*.log
+-b
+CONTOHICPDANIDP_terisi .xlsx
+CONTOHICPDANIDP_terisi_EN.xlsx
+MAP-IN_Database_Export.xlsx
+MAP-IN_Database_Export_v2.xlsx
+MAP-IN_Full_SQLite_Database.xlsx
+databaru.xlsx
