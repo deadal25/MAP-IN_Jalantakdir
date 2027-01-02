@@ -4410,8 +4410,7 @@ class EmployeeController extends Controller
                 $stmtK->execute([$newFotoUrl, $nik]);
             }
 
-            $roleText = Auth::user()->role_name;
-            return redirect()->back()->with('success', "Foto profil {$empName} berhasil diperbarui oleh {$roleText} dan disimpan ke Google Drive / Profile.");
+            return redirect()->back()->with('success', "Foto profil {$empName} berhasil diperbarui.");
         }
 
         return redirect()->back()->with('error', 'Silakan pilih file foto atau salah satu foto preset.');
