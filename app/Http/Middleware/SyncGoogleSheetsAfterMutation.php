@@ -13,21 +13,35 @@ class SyncGoogleSheetsAfterMutation
     {
         $isVercel = isset($_ENV['VERCEL']) || isset($_SERVER['VERCEL']) || file_exists('/tmp/Jalantakdir.sqlite');
         $writeMarker = '/tmp/.gs_last_write';
+        $hydratedMarker = '/tmp/.gs_hydrated';
 
-        if ($isVercel && $request->isMethod('GET') && $request->hasSession() && !$request->is('login', 'logout', 'quick-login*', 'up')) {
-            $pullSheets = $request->session()->pull('gs_pull_sheets', null);
-            $expectedWriteId = $request->session()->pull('gs_write_id', null);
-            $localWriteId = file_exists($writeMarker) ? trim((string) @file_get_contents($writeMarker)) : '';
+        if ($isVercel && !$request->is('up')) {
+            $syncService = app(GoogleSheetsSyncService::class);
+            $hydratedAt = file_exists($hydratedMarker) ? (int) trim((string) @file_get_contents($hydratedMarker)) : 0;
+            $needsColdHydrate = $hydratedAt === 0;
+            $needsReloginOrTtlHydrate = $request->is('quick-login*')
+                || ($request->is('login') && $request->isMethod('POST'))
+                || ($request->isMethod('GET') && (time() - $hydratedAt) > 300);
 
-            // Hanya pull dari Google Sheets jika request jatuh ke container Vercel yang berbeda
-            if ($pullSheets && $expectedWriteId && $localWriteId !== $expectedWriteId) {
-                $syncService = app(GoogleSheetsSyncService::class);
-                if (is_array($pullSheets) && !empty($pullSheets)) {
-                    $syncService->pullSheetsFromGoogleSheets($pullSheets);
-                } elseif ($pullSheets === 'all') {
-                    $syncService->pullAllFromGoogleSheets();
+            if ($needsColdHydrate || $needsReloginOrTtlHydrate) {
+                if ($syncService->pullAllFromGoogleSheets()) {
+                    @file_put_contents($hydratedMarker, (string) time());
                 }
-                @file_put_contents($writeMarker, $expectedWriteId);
+            } elseif ($request->isMethod('GET') && $request->hasSession() && !$request->is('login', 'logout')) {
+                $pullSheets = $request->session()->pull('gs_pull_sheets', null);
+                $expectedWriteId = $request->session()->pull('gs_write_id', null);
+                $localWriteId = file_exists($writeMarker) ? trim((string) @file_get_contents($writeMarker)) : '';
+
+                // Hanya pull dari Google Sheets jika request jatuh ke container Vercel yang berbeda
+                if ($pullSheets && $expectedWriteId && $localWriteId !== $expectedWriteId) {
+                    if (is_array($pullSheets) && !empty($pullSheets)) {
+                        $syncService->pullSheetsFromGoogleSheets($pullSheets);
+                    } elseif ($pullSheets === 'all') {
+                        $syncService->pullAllFromGoogleSheets();
+                    }
+                    @file_put_contents($writeMarker, $expectedWriteId);
+                    @file_put_contents($hydratedMarker, (string) time());
+                }
             }
         }
 
@@ -44,6 +58,7 @@ class SyncGoogleSheetsAfterMutation
             if ($isVercel) {
                 $writeId = uniqid('', true);
                 @file_put_contents($writeMarker, $writeId);
+                @file_put_contents($hydratedMarker, (string) time());
 
                 if (!empty($affectedSheets)) {
                     $syncService->syncSheets($affectedSheets);
