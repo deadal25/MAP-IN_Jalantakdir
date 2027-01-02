@@ -9,7 +9,7 @@
     { "src": "/js/(.*)", "dest": "/public/js/$1" },
     { "src": "/images/(.*)", "dest": "/public/images/$1" },
     { "src": "/uploads/(.*)", "dest": "/public/uploads/$1" },
-    { "src": "/(favicon\\.ico|logomusashi\\.png|robots\\.txt|Data\\.xlsx)", "dest": "/public/$1" },
+    { "src": "/(favicon\\.ico|logo\\.png|logomusashi\\.png|robots\\.txt|Data\\.xlsx)", "dest": "/public/$1" },
     { "src": "/(.*)", "dest": "/api/index.php" }
   ],
   "env": {

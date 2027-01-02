@@ -4,6 +4,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{{ $title ?? 'MAP-IN: Talent & Career Management' }}</title>
+    <link rel="icon" type="image/png" href="{{ asset('logo.png') }}">
+    <link rel="shortcut icon" type="image/png" href="{{ asset('logo.png') }}">
     <link rel="stylesheet" href="{{ asset('css/map-in.css') }}?v={{ filemtime(public_path('css/map-in.css')) }}">
     <!-- Anti-FOUC for Sidebar State: Executes synchronously before paint to keep collapsed sidebar instant -->
     <script>
